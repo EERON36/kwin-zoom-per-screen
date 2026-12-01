@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+                          http://www.kde.org/standards/kcfg/1.0/kcfg.xsd" >
+    <kcfgfile arg="true"/>
+    <!-- Every setting lives in kwinrc, group [Effect-zoomperscreen]. -->
+    <group name="Effect-zoomperscreen">
+        <!-- Each zoom step multiplies (or divides) the zoom by this. -->
+        <entry name="ZoomFactor" type="Double">
+            <default>1.2</default>
+        </entry>
+        <!-- At and above this zoom, draw a pixel grid instead of smoothing. -->
+        <entry name="PixelGridZoom" type="Double">
+            <default>15.0</default>
+        </entry>
+        <!-- Sharper upscaling for text and edges below PixelGridZoom. -->
+        <entry name="UsePatternUpscaler" type="Bool">
+            <default>true</default>
+        </entry>
+        <!-- How long a zoom change slides, in ms, before KDE's animation speed. 0 snaps. -->
+        <entry name="SlideDuration" type="UInt">
+            <default>300</default>
+        </entry>
+        <!-- Hold these and scroll to zoom. Empty turns scroll-zoom off. -->
+        <entry name="PointerAxisGestureModifiers" type="String">
+            <default>Meta+Control</default>
+        </entry>
+    </group>
+</kcfg>

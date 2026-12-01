@@ -1,0 +1,5 @@
+File=zoomperscreen.kcfg
+ClassName=ZoomPerScreenConfig
+NameSpace=KWin
+Singleton=true
+Mutators=true

@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "KWin zoom effect authors; per-screen changes by kwin-zoom-per-screen contributors"
+            }
+        ],
+        "Category": "Accessibility",
+        "Description": "Magnify one screen at a time, leaving the others at normal size. The view moves only when the pointer pushes its edge.",
+        "EnabledByDefault": false,
+        "Id": "zoomperscreen",
+        "License": "GPL",
+        "Name": "Zoom per Screen"
+    },
+    "org.kde.kwin.effect": {
+        "exclusiveGroup": "magnifiers"
+    }
+}

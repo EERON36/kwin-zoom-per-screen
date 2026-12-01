@@ -48,15 +48,33 @@ two effects briefly fought over them. Log out and back in, or run
 `qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect zoomperscreen`
 then the same with `loadEffect`.
 
-**Updating while it's running:** KWin keeps the old plugin loaded until you
-log out and back in. Overwriting a loaded plugin in place can crash KWin, so
-save your work first, or copy the new `zoomperscreen.so` to a temporary name
-in the same folder and `mv` it over the old one.
+**Rebuild after every Plasma update.** KWin plugins only load into the exact
+KWin version they were built for. After an update KWin skips the old build
+and zoom does nothing until you rebuild. It can't leave a screen stuck
+zoomed. One command does it all, safely, even while the plugin is in use:
 
-**Rebuild after every Plasma update.** KWin plugins are tied to the exact
-KWin version. If you forget, KWin skips the plugin and you have no zoom until
-you rebuild (`cmake --build build && sudo cmake --install build`, then
-re-enable the effect). It can't leave a screen stuck zoomed.
+```sh
+scripts/rebuild.sh
+```
+
+It builds, runs the tests, and installs (asking for your password). Then log
+out and back in: KWin keeps the old plugin loaded until it restarts.
+
+On Arch and derivatives, pacman can do this for you after every KWin
+update:
+
+```sh
+sudo scripts/rebuild.sh --install-hook    # turn on
+sudo scripts/rebuild.sh --remove-hook     # turn off
+```
+
+The hook keeps a root-owned copy of the script (in
+`/usr/local/lib/kwin-zoom-per-screen/`) rather than running one from your
+home folder, and does the build itself as you, not as root. If a build ever
+fails, pacman carries on, the old plugin is left alone, and the message
+says where the log is. Run `--install-hook` again if you move the
+repository or the script changes.
+
 
 ## Will it work on my setup?
 

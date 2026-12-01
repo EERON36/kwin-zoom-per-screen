@@ -82,11 +82,16 @@ ZoomPerScreenEffect::ZoomPerScreenEffect()
     a = KStandardActions::actualSize(this, &ZoomPerScreenEffect::actualSize, this);
     KGlobalAccel::setGlobalShortcut(a, QKeySequence(Qt::META | Qt::Key_0));
 
+    a = new QAction(this);
+    a->setObjectName(QStringLiteral("ZoomPerScreenToggleBoth"));
+    a->setText(QStringLiteral("Zoom per Screen: Toggle Zooming All Screens"));
+    KGlobalAccel::setGlobalShortcut(a, QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Z));
+    connect(a, &QAction::triggered, this, &ZoomPerScreenEffect::toggleBothScreens);
+
     m_touchpadAction = std::make_unique<QAction>();
     connect(m_touchpadAction.get(), &QAction::triggered, this, [this]() {
-        LogicalOutput *screen = screenUnderPointer();
-        if (auto it = m_screens.find(screen); it != m_screens.end() && it->second.zoom < 1.15) {
-            setZoom(screen, 1.0, true);
+        if (currentZoom() > 1.0 && currentZoom() < 1.15) {
+            setZoomHere(1.0, true);
         }
         m_lastPinchProgress = 0;
     });
@@ -149,18 +154,22 @@ LogicalOutput *ZoomPerScreenEffect::screenUnderPointer() const
     return effects->screenAt(effects->cursorPos().toPoint());
 }
 
-ZoomPerScreenEffect::ViewState ZoomPerScreenEffect::shown(LogicalOutput *screen, const ScreenZoom &z) const
+ZoomPerScreenEffect::ViewState ZoomPerScreenEffect::shown(const RectF &g, const ScreenZoom &z) const
 {
     if (z.progress >= 1.0) {
         return ViewState{z.zoom, z.center};
     }
-    const RectF g = screen->geometryF();
     ViewState s;
     s.zoom = slideZoom(z.from.zoom, z.zoom, z.progress);
-    // Mid-slide the view can be wider than at the target; keep it on the screen.
+    // Mid-slide the view can be wider than at the target; keep it in bounds.
     s.center.setX(clampAxis(slideAxis(z.from.center.x(), z.center.x(), z.progress), g.width() / s.zoom, g.left(), g.left() + g.width()));
     s.center.setY(clampAxis(slideAxis(z.from.center.y(), z.center.y(), z.progress), g.height() / s.zoom, g.top(), g.top() + g.height()));
     return s;
+}
+
+RectF ZoomPerScreenEffect::spanGeometry() const
+{
+    return RectF(effects->virtualScreenGeometry());
 }
 
 void ZoomPerScreenEffect::setZoom(LogicalOutput *screen, double zoom, bool animate)
@@ -181,14 +190,15 @@ void ZoomPerScreenEffect::setZoom(LogicalOutput *screen, double zoom, bool anima
         it = m_screens.emplace(screen, std::move(z)).first;
         updateMouseTracking();
     } else {
-        it->second.from = shown(screen, it->second);
+        it->second.from = shown(g, it->second);
     }
 
     ScreenZoom &z = it->second;
     if (z.zoom == 1.0 && zoom > 1.0) {
         // Turning zoom on (or back on mid-slide out): the one time the view
-        // jumps to the pointer.
-        z.center = effects->cursorPos();
+        // jumps to the pointer. A screen the pointer isn't on starts centred.
+        const QPointF pointer = effects->cursorPos();
+        z.center = g.contains(pointer) ? pointer : g.center();
     }
     z.zoom = zoom;
     if (zoom == 1.0) {
@@ -202,57 +212,140 @@ void ZoomPerScreenEffect::setZoom(LogicalOutput *screen, double zoom, bool anima
     effects->addRepaint(screen->geometry());
 }
 
+double ZoomPerScreenEffect::zoomOf(LogicalOutput *screen) const
+{
+    auto it = m_screens.find(screen);
+    return it == m_screens.end() ? 1.0 : it->second.zoom;
+}
+
+double ZoomPerScreenEffect::currentZoom() const
+{
+    if (m_bothScreens) {
+        return m_span ? m_span->zoom : 1.0;
+    }
+    return zoomOf(screenUnderPointer());
+}
+
+void ZoomPerScreenEffect::setSpanZoom(double zoom, bool animate)
+{
+    zoom = std::clamp(zoom, 1.0, 100.0);
+    const RectF g = spanGeometry();
+
+    if (!m_span) {
+        if (zoom == 1.0) {
+            return;
+        }
+        m_span.emplace();
+        m_span->center = g.center();
+        m_span->from = ViewState{1.0, g.center()};
+        // Textures the screens painted for an earlier zoom are stale.
+        ++m_spanGeneration;
+        updateMouseTracking();
+    } else {
+        m_span->from = shown(g, *m_span);
+    }
+
+    // All screens are one canvas here, and its centre is usually a bezel, so
+    // instead of centring on the pointer, keep the point under the pointer
+    // where it is on the glass.
+    ScreenZoom &z = *m_span;
+    const QPointF pointer = effects->cursorPos();
+    z.center.setX(anchorAxis(z.center.x(), pointer.x(), z.zoom, zoom));
+    z.center.setY(anchorAxis(z.center.y(), pointer.y(), z.zoom, zoom));
+    z.zoom = zoom;
+    z.center.setX(clampAxis(z.center.x(), g.width() / zoom, g.left(), g.left() + g.width()));
+    z.center.setY(clampAxis(z.center.y(), g.height() / zoom, g.top(), g.top() + g.height()));
+    z.progress = animate && m_slideDuration.count() > 0 ? 0.0 : 1.0;
+    z.clock.reset();
+
+    effects->addRepaintFull();
+}
+
+void ZoomPerScreenEffect::setZoomHere(double zoom, bool animate)
+{
+    if (m_bothScreens) {
+        setSpanZoom(zoom, animate);
+    } else {
+        setZoom(screenUnderPointer(), zoom, animate);
+    }
+}
+
 void ZoomPerScreenEffect::zoomIn()
 {
-    LogicalOutput *screen = screenUnderPointer();
-    auto it = m_screens.find(screen);
-    const double current = it == m_screens.end() ? 1.0 : it->second.zoom;
-    setZoom(screen, current * m_zoomFactor, true);
+    setZoomHere(currentZoom() * m_zoomFactor, true);
 }
 
 void ZoomPerScreenEffect::zoomOut()
 {
-    LogicalOutput *screen = screenUnderPointer();
-    auto it = m_screens.find(screen);
-    if (it == m_screens.end()) {
-        return;
-    }
-    double target = it->second.zoom / m_zoomFactor;
+    double target = currentZoom() / m_zoomFactor;
     if (target < 1.01) {
         target = 1.0;
     }
-    setZoom(screen, target, true);
+    setZoomHere(target, true);
 }
 
 void ZoomPerScreenEffect::actualSize()
 {
-    setZoom(screenUnderPointer(), 1.0, true);
+    setZoomHere(1.0, true);
+}
+
+void ZoomPerScreenEffect::toggleBothScreens()
+{
+    // Switch in place, keeping the zoom level: per screen, the screen under
+    // the pointer carries it and the others go to 1x; all screens, the
+    // whole desktop takes it on as one canvas.
+    const double zoom = currentZoom();
+    if (m_bothScreens) {
+        m_span.reset();
+        m_bothScreens = false;
+        effects->addRepaintFull();
+        setZoom(screenUnderPointer(), zoom, false);
+    } else {
+        repaintZoomedScreens();
+        m_screens.clear();
+        m_bothScreens = true;
+        setSpanZoom(zoom, false);
+    }
+    updateMouseTracking();
 }
 
 void ZoomPerScreenEffect::realtimeZoom(double delta)
 {
-    LogicalOutput *screen = screenUnderPointer();
-    auto it = m_screens.find(screen);
-    const double current = it == m_screens.end() ? 1.0 : it->second.zoom;
+    const double current = currentZoom();
     // For the change speed to feel roughly linear, increase the delta at
     // higher zoom levels.
-    setZoom(screen, current + delta * current / 2, false);
+    setZoomHere(current + delta * current / 2, false);
 }
 
 void ZoomPerScreenEffect::prePaintScreen(ScreenPrePaintData &data)
 {
+    // The per-screen and all-screens views are never both in use.
+    ScreenZoom *z = nullptr;
     auto it = m_screens.find(data.screen);
-    if (it != m_screens.end()) {
-        ScreenZoom &z = it->second;
-        if (z.progress < 1.0) {
-            const auto dt = z.clock.tick(data.view);
+    if (m_span) {
+        z = &*m_span;
+    } else if (it != m_screens.end()) {
+        z = &it->second;
+    }
+
+    if (z) {
+        if (z->progress < 1.0) {
+            // The all-screens clock is ticked by every screen; their
+            // timestamps interleave, so never step backwards.
+            const auto dt = std::max(0ms, z->clock.tick(data.view));
             const auto duration = animationTime(m_slideDuration);
-            z.progress = duration.count() > 0 ? std::min(1.0, z.progress + double(dt.count()) / duration.count()) : 1.0;
+            z->progress = duration.count() > 0 ? std::min(1.0, z->progress + double(dt.count()) / duration.count()) : 1.0;
         }
-        if (z.progress >= 1.0 && z.zoom == 1.0) {
-            // Slid back to 1x: this screen is no longer zoomed, and this
-            // frame paints it untouched.
-            m_screens.erase(it);
+        if (z->progress >= 1.0 && z->zoom == 1.0) {
+            // Slid back to 1x: no longer zoomed, and this frame paints
+            // untouched.
+            if (m_span) {
+                m_span.reset();
+                // The other screens may still show the last zoomed frame.
+                effects->addRepaintFull();
+            } else {
+                m_screens.erase(it);
+            }
             updateMouseTracking();
         } else {
             data.mask |= PAINT_SCREEN_TRANSFORMED;
@@ -311,37 +404,66 @@ GLShader *ZoomPerScreenEffect::shaderForZoom(double zoom)
     return ShaderManager::instance()->shader(ShaderTrait::MapTexture | ShaderTrait::TransformColorspace);
 }
 
-bool ZoomPerScreenEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
+ZoomPerScreenEffect::OffscreenData *ZoomPerScreenEffect::renderOffscreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
 {
-    auto it = m_screens.find(screen);
-    if (it == m_screens.end()) {
-        // Not zoomed: paint exactly as if this effect weren't here.
-        return effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
-    }
-    const ViewState view = shown(screen, it->second);
-
     OffscreenData *offscreenData = ensureOffscreenData(renderTarget, viewport, screen);
     if (!offscreenData) {
         EglContext::currentContext()->setFailed();
-        return false;
+        return nullptr;
     }
 
-    // Render the scene in an offscreen texture and then upscale it.
+    // Render the scene in an offscreen texture, to be upscaled.
     RenderTarget offscreenRenderTarget(offscreenData->framebuffer.get(), renderTarget.colorDescription());
     RenderViewport offscreenViewport(viewport.renderRect(), viewport.scale(), offscreenRenderTarget, QPoint());
     GLFramebuffer::pushFramebuffer(offscreenData->framebuffer.get());
     if (!effects->paintScreen(offscreenRenderTarget, offscreenViewport, mask, deviceRegion, screen)) {
-        return false;
+        return nullptr;
     }
     GLFramebuffer::popFramebuffer();
+    return offscreenData;
+}
 
+void ZoomPerScreenEffect::drawOffscreen(const OffscreenData &offscreen, const RenderTarget &renderTarget, const RenderViewport &viewport, const QMatrix4x4 &viewMatrix, GLShader *shader)
+{
     const auto scale = viewport.scale();
-    const RectF g = screen->geometryF();
+    QMatrix4x4 matrix = viewMatrix;
+    matrix.translate(offscreen.viewport.x() * scale, offscreen.viewport.y() * scale);
+
+    shader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, viewport.projectionMatrix() * matrix);
+    shader->setUniform(GLShader::IntUniform::TextureWidth, offscreen.texture->width());
+    shader->setUniform(GLShader::IntUniform::TextureHeight, offscreen.texture->height());
+    shader->setColorspaceUniforms(offscreen.color, renderTarget.colorDescription(), RenderingIntent::Perceptual);
+
+    offscreen.texture->render(offscreen.viewport.size() * scale);
+}
+
+bool ZoomPerScreenEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen)
+{
+    auto it = m_screens.find(screen);
+    if (!m_span && it == m_screens.end()) {
+        // Not zoomed: paint exactly as if this effect weren't here.
+        return effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+    }
+
+    // Per screen, the view and its bounds are this screen's; all screens,
+    // they are the whole desktop's, and this screen shows its part of it.
+    const RectF g = m_span ? spanGeometry() : screen->geometryF();
+    const ViewState view = shown(g, m_span ? *m_span : it->second);
+
+    OffscreenData *offscreenData = renderOffscreen(renderTarget, viewport, mask, deviceRegion, screen);
+    if (!offscreenData) {
+        return false;
+    }
+    offscreenData->spanGeneration = m_span ? m_spanGeneration : -1;
 
     // Snap the translation to whole device pixels, so a still view is
     // sampled the same way every frame and does not shimmer.
+    const auto scale = viewport.scale();
     const double tx = std::round(translationAxis(g.left(), g.width(), view.center.x(), view.zoom) * scale);
     const double ty = std::round(translationAxis(g.top(), g.height(), view.center.y(), view.zoom) * scale);
+    QMatrix4x4 viewMatrix;
+    viewMatrix.translate(tx, ty);
+    viewMatrix.scale(view.zoom, view.zoom);
 
     glClearColor(0.0, 0.0, 0.0, 0.0);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -350,17 +472,17 @@ bool ZoomPerScreenEffect::paintScreen(const RenderTarget &renderTarget, const Re
     ShaderManager::instance()->pushShader(shader);
     shader->setUniform("zoomLevel", view.zoom);
 
-    QMatrix4x4 matrix;
-    matrix.translate(tx, ty);
-    matrix.scale(view.zoom, view.zoom);
-    matrix.translate(offscreenData->viewport.x() * scale, offscreenData->viewport.y() * scale);
-
-    shader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, viewport.projectionMatrix() * matrix);
-    shader->setUniform(GLShader::IntUniform::TextureWidth, offscreenData->texture->width());
-    shader->setUniform(GLShader::IntUniform::TextureHeight, offscreenData->texture->height());
-    shader->setColorspaceUniforms(offscreenData->color, renderTarget.colorDescription(), RenderingIntent::Perceptual);
-
-    offscreenData->texture->render(offscreenData->viewport.size() * scale);
+    if (m_span) {
+        // Every screen's latest picture, as one canvas. A screen not yet
+        // painted for this zoom is left out for the frame until it is.
+        for (const auto &[other, offscreen] : m_offscreenData) {
+            if (offscreen.spanGeneration == m_spanGeneration && offscreen.texture) {
+                drawOffscreen(offscreen, renderTarget, viewport, viewMatrix, shader);
+            }
+        }
+    } else {
+        drawOffscreen(*offscreenData, renderTarget, viewport, viewMatrix, shader);
+    }
 
     ShaderManager::instance()->popShader();
     return true;
@@ -368,6 +490,13 @@ bool ZoomPerScreenEffect::paintScreen(const RenderTarget &renderTarget, const Re
 
 void ZoomPerScreenEffect::postPaintScreen()
 {
+    if (m_span) {
+        if (m_span->progress < 1.0) {
+            effects->addRepaintFull();
+        } else {
+            m_span->clock.reset();
+        }
+    }
     for (auto &[screen, z] : m_screens) {
         if (z.progress < 1.0) {
             effects->addRepaint(screen->geometry());
@@ -381,10 +510,11 @@ void ZoomPerScreenEffect::postPaintScreen()
 void ZoomPerScreenEffect::updateMouseTracking()
 {
     // KWin tracks this connection; hold it only while something is zoomed.
-    if (m_screens.empty() == !m_trackingMouse) {
+    const bool zoomed = m_span || !m_screens.empty();
+    if (zoomed == m_trackingMouse) {
         return;
     }
-    m_trackingMouse = !m_screens.empty();
+    m_trackingMouse = zoomed;
     if (m_trackingMouse) {
         connect(effects, &EffectsHandler::mouseChanged, this, &ZoomPerScreenEffect::slotMouseChanged);
     } else {
@@ -394,7 +524,24 @@ void ZoomPerScreenEffect::updateMouseTracking()
 
 void ZoomPerScreenEffect::slotMouseChanged(const QPointF &pos, const QPointF &old)
 {
-    if (m_screens.empty() || pos == old) {
+    if (pos == old) {
+        return;
+    }
+
+    if (m_span) {
+        // One canvas: edge-push against the view over the whole desktop.
+        ScreenZoom &z = *m_span;
+        const RectF g = spanGeometry();
+        const double w = g.width() / z.zoom;
+        const double h = g.height() / z.zoom;
+        z.center.setX(clampAxis(pushAxis(z.center.x(), pos.x(), w), w, g.left(), g.left() + g.width()));
+        z.center.setY(clampAxis(pushAxis(z.center.y(), pos.y(), h), h, g.top(), g.top() + g.height()));
+        // The pointer can show on any screen; they are all zoomed.
+        effects->addRepaintFull();
+        return;
+    }
+
+    if (m_screens.empty()) {
         return;
     }
 
@@ -424,6 +571,11 @@ void ZoomPerScreenEffect::slotWindowAdded(EffectWindow *w)
 
 void ZoomPerScreenEffect::slotWindowDamaged(EffectWindow *w)
 {
+    if (m_span) {
+        // One canvas: any screen may be showing this window.
+        effects->addRepaintFull();
+        return;
+    }
     // Same reason as the pointer: a change on a zoomed screen appears
     // transformed, so repaint that screen whole. A window on an unzoomed
     // screen (a video, say) costs the zoomed screens nothing.
@@ -458,7 +610,7 @@ void ZoomPerScreenEffect::slotScreenRemoved(LogicalOutput *screen)
 
 bool ZoomPerScreenEffect::isActive() const
 {
-    return !m_screens.empty();
+    return m_span || !m_screens.empty();
 }
 
 int ZoomPerScreenEffect::requestedEffectChainPosition() const

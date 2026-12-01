@@ -17,10 +17,12 @@
 #include "effect/timeline.h"
 
 #include <QAction>
+#include <QMatrix4x4>
 #include <QPointF>
 
 #include <map>
 #include <memory>
+#include <optional>
 
 namespace KWin
 {
@@ -40,6 +42,10 @@ class LogicalOutput;
  * Nothing else moves it: no focus or text-caret following, no keyboard
  * panning. When the pointer leaves a zoomed screen, that screen's view stays
  * where it was.
+ *
+ * Meta+Shift+Z switches to zooming all screens as one canvas, as stock
+ * KWin does: one view over the whole desktop, drawn across every monitor,
+ * with the same edge-push at the outer edges of the desktop.
  */
 class ZoomPerScreenEffect : public Effect
 {
@@ -60,6 +66,7 @@ private Q_SLOTS:
     void zoomIn();
     void zoomOut();
     void actualSize();
+    void toggleBothScreens();
     void slotMouseChanged(const QPointF &pos, const QPointF &old);
     void slotWindowAdded(EffectWindow *w);
     void slotWindowDamaged(EffectWindow *w);
@@ -93,12 +100,22 @@ private:
         std::unique_ptr<GLFramebuffer> framebuffer;
         RectF viewport;
         std::shared_ptr<ColorDescription> color = ColorDescription::sRGB;
+        // Which all-screens zoom this texture was last painted for. A
+        // texture from an earlier one is stale and not drawn on the others.
+        int spanGeneration = -1;
     };
 
     LogicalOutput *screenUnderPointer() const;
     void setZoom(LogicalOutput *screen, double zoom, bool animate);
+    double zoomOf(LogicalOutput *screen) const;
+    double currentZoom() const;
+    void setZoomHere(double zoom, bool animate);
+    void setSpanZoom(double zoom, bool animate);
+    RectF spanGeometry() const;
+    OffscreenData *renderOffscreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen);
+    void drawOffscreen(const OffscreenData &offscreen, const RenderTarget &renderTarget, const RenderViewport &viewport, const QMatrix4x4 &viewMatrix, GLShader *shader);
     void realtimeZoom(double delta);
-    ViewState shown(LogicalOutput *screen, const ScreenZoom &z) const;
+    ViewState shown(const RectF &bounds, const ScreenZoom &z) const;
     void repaintZoomedScreens();
     void repaintZoomedScreensTouching(const RectF &area);
     void updateMouseTracking();
@@ -112,6 +129,12 @@ private:
     std::chrono::milliseconds m_slideDuration{300};
 
     std::map<LogicalOutput *, ScreenZoom> m_screens;
+    // Zoom keys act on every screen at once (stock KWin's way) instead of
+    // the one under the pointer. Not saved: every session starts per screen.
+    bool m_bothScreens = false;
+    // The one view while all screens zoom together; empty at 1x.
+    std::optional<ScreenZoom> m_span;
+    int m_spanGeneration = 0;
     bool m_trackingMouse = false;
     std::map<LogicalOutput *, OffscreenData> m_offscreenData;
     std::unique_ptr<GLShader> m_upscalerShader;

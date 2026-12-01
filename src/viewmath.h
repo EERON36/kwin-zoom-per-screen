@@ -70,6 +70,14 @@ inline double slideAxis(double from, double to, double progress)
     return from + (to - from) * ease(progress);
 }
 
+// Changing zoom from `fromZoom` to `toZoom` without moving, on the glass,
+// the point under the cursor: the new centre. Used when all screens zoom as
+// one, where centring on the cursor would put it on the bezel.
+inline double anchorAxis(double center, double cursor, double fromZoom, double toZoom)
+{
+    return cursor - (cursor - center) * fromZoom / toZoom;
+}
+
 // Where the screen's top-left draws the source: the translation, in logical
 // pixels, applied after scaling the source by `zoom`. A source point q lands
 // at q * zoom + translation.

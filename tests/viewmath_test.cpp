@@ -66,6 +66,18 @@ int main()
     check(near(slideZoom(1, 4, 0.5), 2), "slide zoom is geometric at the midpoint");
     check(near(slideAxis(10, 20, 0), 10) && near(slideAxis(10, 20, 1), 20), "slide centre endpoints");
 
+    // Zooming about the cursor keeps the point under it where it is on the
+    // glass. Both monitors as one 3840-wide canvas, centre at 1920.
+    {
+        const double mid = 1920, cursor = 600;
+        const double c2 = anchorAxis(1920, cursor, 1, 2);
+        check(near((cursor - c2) * 2 + mid, (cursor - 1920) * 1 + mid), "anchor from 1x keeps the cursor still");
+        check(near(c2, 1260), "anchor from 1x: centre");
+        const double c3 = anchorAxis(c2, cursor, 2, 3);
+        check(near((cursor - c3) * 3 + mid, (cursor - c2) * 2 + mid), "anchor between levels keeps the cursor still");
+        check(near(anchorAxis(1000, 1000, 2, 5), 1000), "cursor at the centre stays the centre");
+    }
+
     if (failures) {
         std::printf("%d failure(s)\n", failures);
         return EXIT_FAILURE;

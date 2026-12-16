@@ -22,8 +22,23 @@ changes:
   where it is, so it doesn't land on the bezel between monitors.
 
 The pristine upstream source is in `upstream/` so every change is a diff
-against it. The aim is to offer this to KDE as a fix for
-[bug 479965](https://bugs.kde.org/show_bug.cgi?id=479965).
+against it.
+
+## Plasma 6.9's built-in version
+
+KDE's own Zoom will zoom only the screen the pointer is on by default from
+Plasma 6.9, due February 2027
+([bug 479965](https://bugs.kde.org/show_bug.cgi?id=479965),
+[merge request](https://invent.kde.org/plasma/kwin/-/merge_requests/10263)).
+If that is all you need, you won't need this plugin. Going by the merged
+code, the differences are:
+
+| | KDE's Zoom in 6.9 | Zoom per Screen |
+|---|---|---|
+| Pointer moves to another screen | the zoom follows it, and the first screen returns to normal | the zoomed screen stays zoomed where you left it |
+| Zoom level | one, shared | one per screen |
+| Zooming all screens together | `ZoomAllScreens` setting | <kbd>Meta</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> |
+| Following keyboard focus and the text cursor | yes, as options | no |
 
 ## Build and install (Arch Linux and derivatives)
 

@@ -112,6 +112,7 @@ private:
     void setZoomHere(double zoom, bool animate);
     void setSpanZoom(double zoom, bool animate);
     RectF spanGeometry() const;
+    void keepPointerOnGlass(ScreenZoom &z, const RectF &g, const QPointF &pointer) const;
     OffscreenData *renderOffscreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask, const Region &deviceRegion, LogicalOutput *screen);
     void drawOffscreen(const OffscreenData &offscreen, const RenderTarget &renderTarget, const RenderViewport &viewport, const QMatrix4x4 &viewMatrix, GLShader *shader);
     void realtimeZoom(double delta);

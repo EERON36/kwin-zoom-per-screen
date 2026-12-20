@@ -32,7 +32,9 @@ Zoom do). When the pointer leaves a zoomed screen, that view stays put.
    like stock zoom, so every screen draws every screen's picture and any
    change repaints all. Zooming in there keeps the point under the pointer
    still on the glass (`anchorAxis`) instead of centring, since the canvas
-   centre is usually a bezel. The mode is not saved.
+   centre is usually a bezel. With screens of different sizes the canvas
+   has gaps no screen shows; edge-push keeps the pointer out of them
+   (`pushAxisOnGlass`). The mode is not saved.
 4. View arithmetic lives in `src/viewmath.h`, pure (no KWin, no Qt), tested
    by `tests/viewmath_test.cpp`. Every change to it ships with a test.
 5. Nothing may leave a screen zoomed after KWin restarts or the plugin fails

@@ -103,7 +103,8 @@ with display scaling, but those haven't been tried yet. Reports welcome.
   versions may need small source changes.
 - In all-screens mode with monitors of different sizes, or not lined up,
   parts of the zoomed view that fall outside every monitor show black, as
-  in KDE's Zoom.
+  in KDE's Zoom. Unlike KDE's Zoom, the view never pushes the pointer, or
+  the edges of a monitor (a panel along the bottom, say), into those gaps.
 
 ## Settings
 

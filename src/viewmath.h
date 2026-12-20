@@ -78,6 +78,17 @@ inline double anchorAxis(double center, double cursor, double fromZoom, double t
     return cursor - (cursor - center) * fromZoom / toZoom;
 }
 
+// All screens as one canvas: edge-push against the part of the view that
+// lands on one screen's glass, [glassMin, glassMax), rather than against the
+// whole view. With screens of different sizes the canvas has gaps that no
+// screen shows; this keeps the cursor out of them. The view is drawn so that
+// a source point q lands on the glass at (q - center) * zoom + canvasMid.
+inline double pushAxisOnGlass(double center, double cursor, double zoom, double canvasMid, double glassMin, double glassMax)
+{
+    const double offset = ((glassMin + glassMax) / 2.0 - canvasMid) / zoom;
+    return pushAxis(center + offset, cursor, (glassMax - glassMin) / zoom) - offset;
+}
+
 // Where the screen's top-left draws the source: the translation, in logical
 // pixels, applied after scaling the source by `zoom`. A source point q lands
 // at q * zoom + translation.

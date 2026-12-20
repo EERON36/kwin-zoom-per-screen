@@ -172,6 +172,30 @@ RectF ZoomPerScreenEffect::spanGeometry() const
     return RectF(effects->virtualScreenGeometry());
 }
 
+void ZoomPerScreenEffect::keepPointerOnGlass(ScreenZoom &z, const RectF &g, const QPointF &pointer) const
+{
+    // With screens of different sizes, or not lined up, parts of the canvas
+    // fall on no screen. If the pointer would be drawn in one of those gaps,
+    // push the view just enough to draw it on its own screen instead. When
+    // the screens fill the canvas this never acts.
+    const QPointF onGlass = (pointer - z.center) * z.zoom + g.center();
+    const auto screens = effects->screens();
+    for (LogicalOutput *screen : screens) {
+        if (screen->geometryF().contains(onGlass)) {
+            return;
+        }
+    }
+    LogicalOutput *own = effects->screenAt(pointer.toPoint());
+    if (!own) {
+        return;
+    }
+    const RectF s = own->geometryF();
+    z.center.setX(clampAxis(pushAxisOnGlass(z.center.x(), pointer.x(), z.zoom, g.center().x(), s.left(), s.left() + s.width()),
+                            g.width() / z.zoom, g.left(), g.left() + g.width()));
+    z.center.setY(clampAxis(pushAxisOnGlass(z.center.y(), pointer.y(), z.zoom, g.center().y(), s.top(), s.top() + s.height()),
+                            g.height() / z.zoom, g.top(), g.top() + g.height()));
+}
+
 void ZoomPerScreenEffect::setZoom(LogicalOutput *screen, double zoom, bool animate)
 {
     if (!screen) {
@@ -255,6 +279,7 @@ void ZoomPerScreenEffect::setSpanZoom(double zoom, bool animate)
     z.zoom = zoom;
     z.center.setX(clampAxis(z.center.x(), g.width() / zoom, g.left(), g.left() + g.width()));
     z.center.setY(clampAxis(z.center.y(), g.height() / zoom, g.top(), g.top() + g.height()));
+    keepPointerOnGlass(z, g, pointer);
     z.progress = animate && m_slideDuration.count() > 0 ? 0.0 : 1.0;
     z.clock.reset();
 
@@ -536,6 +561,7 @@ void ZoomPerScreenEffect::slotMouseChanged(const QPointF &pos, const QPointF &ol
         const double h = g.height() / z.zoom;
         z.center.setX(clampAxis(pushAxis(z.center.x(), pos.x(), w), w, g.left(), g.left() + g.width()));
         z.center.setY(clampAxis(pushAxis(z.center.y(), pos.y(), h), h, g.top(), g.top() + g.height()));
+        keepPointerOnGlass(z, g, pos);
         // The pointer can show on any screen; they are all zoomed.
         effects->addRepaintFull();
         return;

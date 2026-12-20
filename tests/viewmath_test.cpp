@@ -78,6 +78,38 @@ int main()
         check(near(anchorAxis(1000, 1000, 2, 5), 1000), "cursor at the centre stays the centre");
     }
 
+    // All screens as one canvas, of screens of different heights: a
+    // 1440-tall screen at y = 240 beside a 1920-tall one at y = 0. The
+    // canvas is 1920 tall (centre 960); below y = 1680 the short screen
+    // has no glass. Zoom 2: the view is 960 source pixels tall.
+    {
+        const double zoom = 2, mid = 960, top = 240, bottom = 1680;
+        const auto glass = [&](double q, double centre) {
+            return (q - centre) * zoom + mid;
+        };
+
+        // Pushed against the whole view, the cursor on the short screen's
+        // last row lands below that screen's glass (the old behaviour).
+        const double whole = clampAxis(pushAxis(960, 1679, 960), 960, 0, 1920);
+        check(glass(1679, whole) >= bottom, "whole-view push loses the cursor below the short screen");
+
+        // Pushed against the short screen's glass, its last row draws on its
+        // last row of glass, so a 40-pixel panel along its bottom shows.
+        const double c = clampAxis(pushAxisOnGlass(whole, 1679, zoom, mid, top, bottom), 960, 0, 1920);
+        check(near(glass(1680, c), bottom), "cursor's last row ends on the glass's last row");
+        check(glass(1640, c) >= top && glass(1640, c) < bottom, "bottom panel is on the glass");
+
+        // Same at the top edge.
+        const double ct = clampAxis(pushAxisOnGlass(960, 240, zoom, mid, top, bottom), 960, 0, 1920);
+        check(near(glass(240, ct), top), "cursor's top row draws on the glass's top row");
+
+        // Inside the glass, nothing moves.
+        check(near(pushAxisOnGlass(960, 960, zoom, mid, top, bottom), 960), "cursor on the glass moves nothing");
+
+        // When the glass is the whole canvas, this is plain edge-push.
+        check(near(pushAxisOnGlass(700, 1500, zoom, mid, 0, 1920), pushAxis(700, 1500, 960)), "whole canvas is plain push");
+    }
+
     if (failures) {
         std::printf("%d failure(s)\n", failures);
         return EXIT_FAILURE;

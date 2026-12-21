@@ -11,8 +11,11 @@
     while keeping text and icons looking reasonably sharp
     at extremely high zoom levels.
 
-    This implementation works within the ICtCp color space
-    when determining pixel patterns.
+    Changed for Zoom per Screen (2026-12-21) to be light enough for
+    integrated graphics on large screens: neighbours are compared as
+    squared texture values, a cheap stand-in for linear light, areas
+    without edges are skipped, and the color conversion runs once per
+    pixel, at the end, instead of once per sample.
 */
 
 #version 140
@@ -51,7 +54,7 @@ in vec2 texcoord0;
 out vec4 fragColor;
 
 float colorDistance(vec3 a, vec3 b) {
-    return length((a - b) / sourceReferenceLuminance) * INTENSITY_WEIGHT;
+    return length(a - b) * INTENSITY_WEIGHT;
 }
 
 /* check whether two colors are similar enough based on their distance */
@@ -74,7 +77,14 @@ float scaledFillRatio(vec2 pixelOffset, vec2 splitOrigin, vec2 splitDirection, v
 
 vec3 sampleLinear(in vec2 uv)
 {
-    return sourceEncodingToNitsInDestinationColorspace(texture(sampler, uv)).rgb;
+    vec3 color = max(texture(sampler, uv).rgb, vec3(0.0));
+    return color * color;
+}
+
+/* undoes the squaring in sampleLinear, then converts to the screen's color space */
+vec4 toDestination(in vec3 color)
+{
+    return nitsToDestinationEncoding(sourceEncodingToNitsInDestinationColorspace(vec4(sqrt(color), 1.0)));
 }
 
 void main()
@@ -106,6 +116,12 @@ void main()
     vec3 D1 = sampleLinear(pixelCoord + pixelSize * vec2(-1, 1));
     vec3 D2 = sampleLinear(pixelCoord + pixelSize * vec2(0, 1));
     vec3 D3 = sampleLinear(pixelCoord + pixelSize * vec2(1, 1));
+
+    // No edge here, nothing to sharpen. True for most of a desktop.
+    if (B1 == C2 && B2 == C2 && B3 == C2 && C1 == C2 && C3 == C2 && D1 == C2 && D2 == C2 && D3 == C2) {
+        fragColor = toDestination(C2);
+        return;
+    }
 
     // Blend instructions for each corner of the scaled pixel
     //   TT
@@ -334,5 +350,5 @@ void main()
         color = mix(color, fillColor, scaledFillRatio(pixelOffset, origin, direction, scale));
     }
 
-    fragColor = nitsToDestinationEncoding(vec4(color, 1.0));
+    fragColor = toDestination(color);
 }

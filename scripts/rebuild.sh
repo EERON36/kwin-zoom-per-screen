@@ -24,7 +24,10 @@ set -uo pipefail
 
 PLUGIN=zoomperscreen.so
 # ZPS_TEST_DEST: install somewhere else, for testing this script.
-DEST=${ZPS_TEST_DEST:-/usr/lib/qt6/plugins/kwin/effects/plugins}
+# Fedora keeps 64-bit plugins in /usr/lib64; on Arch that is a link to /usr/lib.
+LIBDIR=/usr/lib
+if [ -d /usr/lib64 ] && [ ! -L /usr/lib64 ]; then LIBDIR=/usr/lib64; fi
+DEST=${ZPS_TEST_DEST:-$LIBDIR/qt6/plugins/kwin/effects/plugins}
 HOOK_DIR=/usr/local/lib/kwin-zoom-per-screen
 HOOK_FILE=/etc/pacman.d/hooks/90-kwin-zoom-per-screen.hook
 
@@ -72,6 +75,7 @@ install_plugin() {
     fi
     if [ "$(id -u)" -eq 0 ]; then
         local tmp
+        mkdir -p "$DEST" || return 1
         tmp=$(mktemp "$DEST/.zoomperscreen.XXXXXX") || return 1
         # Read the build as its owner, so root never follows a link to a
         # file the owner couldn't read.
@@ -81,13 +85,18 @@ install_plugin() {
         fi
         chmod 755 "$tmp" && mv -f "$tmp" "$DEST/$PLUGIN"
     else
+        sudo mkdir -p "$DEST" &&
         sudo install -m755 "$BUILT" "$DEST/.zoomperscreen.new" &&
         sudo mv -f "$DEST/.zoomperscreen.new" "$DEST/$PLUGIN"
     fi
 }
 
 kwin_version() {
-    pacman -Q kwin 2>/dev/null | cut -d' ' -f2 || true
+    if command -v pacman >/dev/null; then
+        pacman -Q kwin 2>/dev/null | cut -d' ' -f2
+    else
+        rpm -q --qf '%{VERSION}-%{RELEASE}' kwin 2>/dev/null
+    fi || true
 }
 
 rebuild() {

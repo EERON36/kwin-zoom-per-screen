@@ -70,17 +70,18 @@ ZoomPerScreenEffect::ZoomPerScreenEffect()
     QAction *a = nullptr;
 
     a = KStandardActions::zoomIn(this, &ZoomPerScreenEffect::zoomIn, this);
-    KGlobalAccel::setGlobalShortcut(a, QList<QKeySequence>{{Qt::META | Qt::Key_Plus}, {Qt::META | Qt::Key_Equal}});
+    // KWin tells the numeric keypad's keys apart from the main ones.
+    KGlobalAccel::setGlobalShortcut(a, QList<QKeySequence>{QKeySequence(Qt::META | Qt::Key_Plus), QKeySequence(Qt::META | Qt::Key_Equal), QKeySequence(QKeyCombination(Qt::MetaModifier | Qt::KeypadModifier, Qt::Key_Plus))});
     QAction *zoomInAction = a;
 
     a = KStandardActions::zoomOut(this, &ZoomPerScreenEffect::zoomOut, this);
-    KGlobalAccel::setGlobalShortcut(a, QKeySequence(Qt::META | Qt::Key_Minus));
+    KGlobalAccel::setGlobalShortcut(a, QList<QKeySequence>{QKeySequence(Qt::META | Qt::Key_Minus), QKeySequence(QKeyCombination(Qt::MetaModifier | Qt::KeypadModifier, Qt::Key_Minus))});
     QAction *zoomOutAction = a;
 
     KGlobalAccel::setInverseShortcutActions(zoomInAction, zoomOutAction);
 
     a = KStandardActions::actualSize(this, &ZoomPerScreenEffect::actualSize, this);
-    KGlobalAccel::setGlobalShortcut(a, QKeySequence(Qt::META | Qt::Key_0));
+    KGlobalAccel::setGlobalShortcut(a, QList<QKeySequence>{QKeySequence(Qt::META | Qt::Key_0), QKeySequence(QKeyCombination(Qt::MetaModifier | Qt::KeypadModifier, Qt::Key_0))});
 
     a = new QAction(this);
     a->setObjectName(QStringLiteral("ZoomPerScreenToggleBoth"));
@@ -145,6 +146,12 @@ void ZoomPerScreenEffect::reconfigure(ReconfigureFlags)
     const bool usePatternUpscaler = ZoomPerScreenConfig::usePatternUpscaler();
     if (usePatternUpscaler != m_usePatternUpscaler) {
         m_usePatternUpscaler = usePatternUpscaler;
+        repaintZoomedScreens();
+    }
+
+    const float sharpness = std::clamp(ZoomPerScreenConfig::sharpness(), 0.0, 3.0);
+    if (sharpness != m_sharpness) {
+        m_sharpness = sharpness;
         repaintZoomedScreens();
     }
 }
@@ -496,6 +503,7 @@ bool ZoomPerScreenEffect::paintScreen(const RenderTarget &renderTarget, const Re
     GLShader *shader = shaderForZoom(view.zoom);
     ShaderManager::instance()->pushShader(shader);
     shader->setUniform("zoomLevel", view.zoom);
+    shader->setUniform("sharpness", m_sharpness);
 
     if (m_span) {
         // Every screen's latest picture, as one canvas. A screen not yet

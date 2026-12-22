@@ -18,6 +18,12 @@
         <entry name="UsePatternUpscaler" type="Bool">
             <default>true</default>
         </entry>
+        <!-- Extra sharpness in the pattern upscaler. 0 is off, 0.5 mild, above 1 gets jagged. -->
+        <entry name="Sharpness" type="Double">
+            <default>0.5</default>
+            <min>0.0</min>
+            <max>3.0</max>
+        </entry>
         <!-- How long a zoom change slides, in ms, before KDE's animation speed. 0 snaps. -->
         <entry name="SlideDuration" type="UInt">
             <default>300</default>

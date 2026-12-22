@@ -56,6 +56,7 @@ turning it on turns that off. The shortcuts are KDE's usual ones:
 <kbd>Meta</kbd>+<kbd>=</kbd>, <kbd>Meta</kbd>+<kbd>-</kbd>,
 <kbd>Meta</kbd>+<kbd>0</kbd>, and <kbd>Meta</kbd>+<kbd>Ctrl</kbd>+scroll,
 plus <kbd>Meta</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> for all screens at once.
+The numeric keypad's <kbd>+</kbd>, <kbd>-</kbd> and <kbd>0</kbd> work too.
 All can be changed in System Settings → Shortcuts → KWin.
 
 If the zoom shortcuts do nothing right after switching from KDE's Zoom, the
@@ -115,11 +116,12 @@ In `~/.config/kwinrc`, group `[Effect-zoomperscreen]`:
 | `ZoomFactor` | 1.2 | each zoom step multiplies or divides by this |
 | `PixelGridZoom` | 15 | at and above this zoom, draw a pixel grid |
 | `UsePatternUpscaler` | true | sharper text and edges below the pixel-grid zoom |
+| `Sharpness` | 0.5 | extra sharpness for zoomed text; 0 is off, above 1 gets jagged |
 | `SlideDuration` | 300 | ms a zoom change slides for; 0 snaps |
 | `PointerAxisGestureModifiers` | Meta+Control | hold these and scroll to zoom |
 
 Apply changes with
-`qdbus6 org.kde.KWin /KWin reconfigure`.
+`qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect zoomperscreen`.
 
 ## Tests
 

@@ -127,6 +127,7 @@ private:
     double m_zoomFactor = 1.2;
     double m_pixelGridZoom = 15.0;
     bool m_usePatternUpscaler = true;
+    float m_sharpness = 0.0;
     std::chrono::milliseconds m_slideDuration{300};
 
     std::map<LogicalOutput *, ScreenZoom> m_screens;

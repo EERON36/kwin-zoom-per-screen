@@ -16,6 +16,7 @@
     squared texture values, a cheap stand-in for linear light, areas
     without edges are skipped, and the color conversion runs once per
     pixel, at the end, instead of once per sample.
+    2026-12-22: optional extra sharpness, see the end of main().
 */
 
 #version 140
@@ -26,6 +27,7 @@ uniform sampler2D sampler;
 uniform int textureWidth;
 uniform int textureHeight;
 uniform float zoomLevel;
+uniform float sharpness;
 
 // Blend types determine how regions in the destination image are filled in.
 // BLEND_NONE = don't do anything special, just use source color (solid colors, area too noisy, etc.)
@@ -348,6 +350,19 @@ void main()
         }
         vec3 fillColor = mix(D2, C3, step(colorDistance(C2, C3), colorDistance(C2, D2)));
         color = mix(color, fillColor, scaledFillRatio(pixelOffset, origin, direction, scale));
+    }
+
+    // Extra sharpness: push this pixel away from the average of its four
+    // neighbours. That turns the grey rim font smoothing leaves around letters
+    // back towards the letter or the background. Never past the darkest or
+    // lightest neighbour, so no halos.
+    if (sharpness > 0.0) {
+        vec3 center = sqrt(C2);
+        vec3 average = 0.25 * (sqrt(B2) + sqrt(C1) + sqrt(C3) + sqrt(D2));
+        vec3 darkest = min(C2, min(min(min(B1, B2), min(B3, C1)), min(min(C3, D1), min(D2, D3))));
+        vec3 lightest = max(C2, max(max(max(B1, B2), max(B3, C1)), max(max(C3, D1), max(D2, D3))));
+        color = clamp(sqrt(color) + sharpness * (center - average), sqrt(darkest), sqrt(lightest));
+        color *= color;
     }
 
     fragColor = toDestination(color);
